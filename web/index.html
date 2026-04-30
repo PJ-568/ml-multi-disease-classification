@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多疾病分类系统</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+
+    .view { display: none; }
+    .view.active { display: block; }
+    #view-login.view.active { display: flex; }
+
+    .symptom-tag { transition: all 0.15s ease; }
+
+    .bar-fill { transition: width 0.6s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .fade-in { animation: fadeIn 0.3s ease forwards; }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid #e5e5e5;
+      border-top-color: #111111;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      display: inline-block;
+    }
+
+    .tag-input:focus { outline: none; border-color: #111111; }
+  </style>
+</head>
+<body>
+
+  <!-- ====== View: Login ====== -->
+  <div id="view-login" class="view active" style="min-height:100vh; background:#fafafa; align-items:center; justify-content:center; padding:24px;">
+    <div style="width:100%; max-width:380px;">
+      <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:48px 32px 40px;">
+        <h1 style="font-size:24px; font-weight:700; color:#111111; text-align:center; letter-spacing:-0.3px;">多疾病分类系统</h1>
+        <p style="margin-top:8px; font-size:14px; font-weight:300; color:#666666; text-align:center;">输入认证密钥以继续</p>
+
+        <div style="margin-top:32px;">
+          <label style="display:block; font-size:13px; font-weight:300; color:#666666; margin-bottom:6px;">认证密钥</label>
+          <input id="login-key" type="password" placeholder="请输入密钥"
+            style="width:100%; padding:10px 14px; font-size:15px; border:1px solid #e5e5e5; border-radius:3px; background:white; color:#111111;"
+            onkeydown="if(event.key==='Enter') doLogin()">
+        </div>
+
+        <div id="login-error" style="margin-top:12px; font-size:13px; font-weight:300; color:#999999; text-align:center; display:none;">密钥无效</div>
+
+        <button onclick="doLogin()"
+          style="margin-top:20px; width:100%; padding:11px 0; font-size:15px; font-weight:500; background:#111111; color:white; border:none; border-radius:3px; cursor:pointer; transition:background 0.15s;"
+          onmouseover="this.style.background='#333333'" onmouseout="this.style.background='#111111'">验证</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== View: User Dashboard ====== -->
+  <div id="view-user" class="view" style="min-height:100vh; background:#fafafa;">
+    <!-- Header -->
+    <header style="background:white; border-bottom:1px solid #e5e5e5; padding:16px 24px;">
+      <div style="max-width:1200px; margin:0 auto; display:flex; align-items:center; justify-content:space-between;">
+        <h2 style="font-size:20px; font-weight:700; color:#111111; letter-spacing:-0.3px;">多疾病分类</h2>
+        <div style="display:flex; align-items:center; gap:16px;">
+          <span id="user-role-badge" style="font-size:12px; font-weight:300; color:#999999; border:1px solid #e5e5e5; border-radius:3px; padding:4px 10px;">用户</span>
+          <button id="admin-nav-btn" onclick="enterAdmin()" style="display:none; font-size:13px; font-weight:300; color:#666666; background:none; border:1px solid #e5e5e5; border-radius:3px; padding:6px 14px; cursor:pointer; transition:all 0.15s;"
+            onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='transparent'">管理面板</button>
+          <button onclick="doLogout()"
+            style="font-size:13px; font-weight:300; color:#666666; background:none; border:1px solid #e5e5e5; border-radius:3px; padding:6px 14px; cursor:pointer; transition:all 0.15s;"
+            onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='transparent'">退出</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main -->
+    <main style="max-width:1200px; margin:0 auto; padding:40px 24px 80px;">
+      <!-- Symptom Search -->
+      <div style="margin-bottom:24px;">
+        <input id="symptom-search" type="text" placeholder="搜索症状..."
+          class="tag-input"
+          style="width:100%; padding:10px 14px; font-size:15px; border:1px solid #e5e5e5; border-radius:3px; background:white; color:#111111;"
+          oninput="filterSymptoms()">
+      </div>
+
+      <!-- Symptom Controls -->
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;">
+        <span id="symptom-count" style="font-size:13px; font-weight:300; color:#999999;">已选 0 个症状</span>
+        <div style="display:flex; gap:8px;">
+          <button onclick="selectAllSymptoms()"
+            style="font-size:12px; font-weight:300; color:#666666; background:none; border:1px solid #e5e5e5; border-radius:3px; padding:4px 12px; cursor:pointer; transition:all 0.15s;"
+            onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='transparent'">全选</button>
+          <button onclick="clearSymptoms()"
+            style="font-size:12px; font-weight:300; color:#666666; background:none; border:1px solid #e5e5e5; border-radius:3px; padding:4px 12px; cursor:pointer; transition:all 0.15s;"
+            onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='transparent'">清除</button>
+        </div>
+      </div>
+
+      <!-- Symptom Tags -->
+      <div id="symptom-grid" style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:40px; min-height:60px; padding:16px; border:1px solid #e5e5e5; border-radius:4px; background:white;">
+        <!-- populated by JS -->
+      </div>
+
+      <!-- Predict Button -->
+      <button id="btn-predict" onclick="doPredict()"
+        style="width:100%; padding:14px 0; font-size:16px; font-weight:500; background:#111111; color:white; border:none; border-radius:3px; cursor:pointer; transition:background 0.15s; margin-bottom:40px;"
+        onmouseover="this.style.background='#333333'" onmouseout="this.style.background='#111111'">
+        开始预测
+      </button>
+
+      <!-- Predict Button Loading State (hidden by default) -->
+      <div id="predict-loading" style="display:none; text-align:center; padding:14px 0; margin-bottom:40px;">
+        <span class="spinner"></span>
+        <span style="margin-left:10px; font-size:15px; font-weight:300; color:#666666;">正在预测...</span>
+      </div>
+
+      <!-- Prediction Results -->
+      <div id="result-area" style="display:none;">
+        <div style="border:1px solid #e5e5e5; border-radius:4px; background:white; padding:32px;">
+
+          <!-- Top Prediction -->
+          <div style="text-align:center; margin-bottom:32px;">
+            <p style="font-size:13px; font-weight:300; color:#999999; margin-bottom:8px;">最可能的诊断</p>
+            <p id="result-disease" style="font-size:28px; font-weight:700; color:#111111; letter-spacing:-0.5px;"></p>
+            <p id="result-confidence" style="font-size:18px; font-weight:300; color:#666666; margin-top:4px;"></p>
+          </div>
+
+          <!-- Divider -->
+          <div style="border-top:1px solid #e5e5e5; margin-bottom:24px;"></div>
+
+          <!-- Top-5 List -->
+          <p style="font-size:13px; font-weight:300; color:#999999; margin-bottom:16px;">Top-5 预测</p>
+          <div id="top-n-list" style="display:flex; flex-direction:column; gap:12px;">
+            <!-- populated by JS -->
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ====== View: Admin Dashboard ====== -->
+  <div id="view-admin" class="view" style="min-height:100vh; background:#fafafa;">
+    <!-- Header -->
+    <header style="background:white; border-bottom:1px solid #e5e5e5; padding:16px 24px;">
+      <div style="max-width:1200px; margin:0 auto; display:flex; align-items:center; justify-content:space-between;">
+        <h2 style="font-size:20px; font-weight:700; color:#111111; letter-spacing:-0.3px;">管理面板</h2>
+        <div style="display:flex; align-items:center; gap:16px;">
+          <span style="font-size:12px; font-weight:300; color:#999999; border:1px solid #e5e5e5; border-radius:3px; padding:4px 10px;">管理员</span>
+          <button onclick="enterUser()"
+            style="font-size:13px; font-weight:300; color:#666666; background:none; border:1px solid #e5e5e5; border-radius:3px; padding:6px 14px; cursor:pointer; transition:all 0.15s;"
+            onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='transparent'">疾病分类</button>
+          <button onclick="doLogout()"
+            style="font-size:13px; font-weight:300; color:#666666; background:none; border:1px solid #e5e5e5; border-radius:3px; padding:6px 14px; cursor:pointer; transition:all 0.15s;"
+            onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='transparent'">退出</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <div style="border-bottom:1px solid #e5e5e5; background:white;">
+      <div style="max-width:1200px; margin:0 auto; display:flex;">
+        <button class="admin-tab active" data-tab="dataset" onclick="switchAdminTab('dataset')"
+          style="padding:14px 24px; font-size:14px; font-weight:500; color:#111111; background:none; border:none; border-bottom:2px solid #111111; cursor:pointer; transition:all 0.15s;">数据集</button>
+        <button class="admin-tab" data-tab="pipeline" onclick="switchAdminTab('pipeline')"
+          style="padding:14px 24px; font-size:14px; font-weight:400; color:#666666; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; transition:all 0.15s;">管道控制</button>
+        <button class="admin-tab" data-tab="models" onclick="switchAdminTab('models')"
+          style="padding:14px 24px; font-size:14px; font-weight:400; color:#666666; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; transition:all 0.15s;">模型对比</button>
+        <button class="admin-tab" data-tab="per-disease" onclick="switchAdminTab('per-disease')"
+          style="padding:14px 24px; font-size:14px; font-weight:400; color:#666666; background:none; border:none; border-bottom:2px solid transparent; cursor:pointer; transition:all 0.15s;">单病评估</button>
+      </div>
+    </div>
+
+    <!-- Tab: Dataset -->
+    <div id="tab-dataset" class="admin-tab-content active" style="max-width:1200px; margin:0 auto; padding:40px 24px 80px;">
+
+      <!-- Stats Cards -->
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:16px; margin-bottom:40px;">
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px;">
+          <p style="font-size:13px; font-weight:300; color:#999999; margin-bottom:8px;">总样本数</p>
+          <p id="stat-total-samples" style="font-size:28px; font-weight:700; color:#111111;">-</p>
+        </div>
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px;">
+          <p style="font-size:13px; font-weight:300; color:#999999; margin-bottom:8px;">疾病类别</p>
+          <p id="stat-num-classes" style="font-size:28px; font-weight:700; color:#111111;">-</p>
+        </div>
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px;">
+          <p style="font-size:13px; font-weight:300; color:#999999; margin-bottom:8px;">管道状态</p>
+          <p id="stat-pipeline-status" style="font-size:20px; font-weight:500; color:#111111;">-</p>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px;">
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px;">
+          <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:20px;">Top-10 疾病分布</p>
+          <canvas id="chart-class-distribution"></canvas>
+        </div>
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px;">
+          <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:20px;">Top-10 症状分布</p>
+          <canvas id="chart-symptoms"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Pipeline Control -->
+    <div id="tab-pipeline" class="admin-tab-content" style="max-width:1200px; margin:0 auto; padding:40px 24px 80px; display:none;">
+
+      <!-- Status & Control -->
+      <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:32px; margin-bottom:24px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px;">
+          <div>
+            <p style="font-size:13px; font-weight:300; color:#999999; margin-bottom:4px;">当前状态</p>
+            <p id="pipeline-status-label" style="font-size:20px; font-weight:500; color:#111111;">-</p>
+          </div>
+          <button id="btn-retrain" onclick="startPipeline()"
+            style="padding:11px 28px; font-size:14px; font-weight:500; background:#111111; color:white; border:none; border-radius:3px; cursor:pointer; transition:background 0.15s;"
+            onmouseover="this.style.background='#333333'" onmouseout="this.style.background='#111111'">重新训练</button>
+          <button id="btn-refresh-info" onclick="refreshPipelineInfo()"
+            style="padding:11px 28px; font-size:14px; font-weight:400; background:white; color:#111111; border:1px solid #cccccc; border-radius:3px; cursor:pointer; transition:background 0.15s;"
+            onmouseover="this.style.background='#f5f5f5'" onmouseout="this.style.background='white'">刷新信息</button>
+        </div>
+      </div>
+
+      <!-- Data Preparation Stats (hidden by default) -->
+      <div id="pipeline-data-stats" style="display:none;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:24px;">
+          <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:16px;">
+            <p style="font-size:12px; font-weight:300; color:#999999; margin-bottom:4px;">训练样本</p>
+            <p id="pd-train" style="font-size:18px; font-weight:600; color:#111111;">-</p>
+          </div>
+          <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:16px;">
+            <p style="font-size:12px; font-weight:300; color:#999999; margin-bottom:4px;">测试样本</p>
+            <p id="pd-test" style="font-size:18px; font-weight:600; color:#111111;">-</p>
+          </div>
+          <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:16px;">
+            <p style="font-size:12px; font-weight:300; color:#999999; margin-bottom:4px;">疾病类别</p>
+            <p id="pd-classes" style="font-size:18px; font-weight:600; color:#111111;">-</p>
+          </div>
+          <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:16px;">
+            <p style="font-size:12px; font-weight:300; color:#999999; margin-bottom:4px;">特征数</p>
+            <p id="pd-features" style="font-size:18px; font-weight:600; color:#111111;">-</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Split Optimization Result (hidden by default) -->
+      <div id="pipeline-optimization-card" style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px; margin-bottom:24px; display:none;">
+        <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:12px;">划分优化</p>
+        <p style="font-size:13px; font-weight:300; color:#666666;">最优测试集比例：<span id="opt-test-size" style="font-weight:500; color:#111111;">-</span></p>
+        <p style="font-size:13px; font-weight:300; color:#666666; margin-top:4px;">搜索轨迹：<span id="opt-trajectory" style="font-weight:400; color:#111111;">-</span></p>
+      </div>
+
+      <!-- Optimization Trajectory Chart (hidden by default) -->
+      <div id="pipeline-opt-chart-card" style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px; margin-bottom:24px; display:none;">
+        <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:20px;">划分优化轨迹</p>
+        <canvas id="chart-opt-trajectory"></canvas>
+      </div>
+
+      <!-- Best Model Info (hidden by default) -->
+      <div id="pipeline-best-model-card" style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px; margin-bottom:24px; display:none;">
+        <p style="font-size:13px; font-weight:300; color:#999999; margin-bottom:4px;">最佳模型</p>
+        <p id="pipeline-best-model-label" style="font-size:20px; font-weight:500; color:#111111;">-</p>
+        <div id="pipeline-best-metrics" style="margin-top:12px; display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;"></div>
+      </div>
+
+      <!-- Pipeline Metrics Chart (hidden by default) -->
+      <div id="pipeline-chart-card" style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px; margin-bottom:24px; display:none;">
+        <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:20px;">模型指标对比</p>
+        <canvas id="chart-pipeline-metrics"></canvas>
+      </div>
+
+      <!-- Classification Report Summary (hidden by default) -->
+      <div id="pipeline-report-card" style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px; margin-bottom:24px; display:none;">
+        <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:16px;">分类报告汇总</p>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:12px;">
+          <div><p style="font-size:11px;font-weight:300;color:#999999;">准确率</p><p id="report-accuracy" style="font-size:18px;font-weight:600;color:#111111;">-</p></div>
+          <div><p style="font-size:11px;font-weight:300;color:#999999;">宏平均精确率</p><p id="report-macro-precision" style="font-size:18px;font-weight:600;color:#111111;">-</p></div>
+          <div><p style="font-size:11px;font-weight:300;color:#999999;">宏平均召回率</p><p id="report-macro-recall" style="font-size:18px;font-weight:600;color:#111111;">-</p></div>
+          <div><p style="font-size:11px;font-weight:300;color:#999999;">宏平均 F1</p><p id="report-macro-f1" style="font-size:18px;font-weight:600;color:#111111;">-</p></div>
+          <div><p style="font-size:11px;font-weight:300;color:#999999;">加权平均精确率</p><p id="report-weighted-precision" style="font-size:18px;font-weight:600;color:#111111;">-</p></div>
+          <div><p style="font-size:11px;font-weight:300;color:#999999;">加权平均召回率</p><p id="report-weighted-recall" style="font-size:18px;font-weight:600;color:#111111;">-</p></div>
+          <div><p style="font-size:11px;font-weight:300;color:#999999;">加权平均 F1</p><p id="report-weighted-f1" style="font-size:18px;font-weight:600;color:#111111;">-</p></div>
+        </div>
+      </div>
+
+      <!-- Stage Timeline (hidden by default) -->
+      <div id="pipeline-timeline-card" style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px; margin-bottom:24px; display:none;">
+        <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:16px;">阶段时间线</p>
+        <div id="pipeline-timeline" style="font-size:13px; font-weight:300; color:#666666;"></div>
+      </div>
+
+      <!-- Training Events Log -->
+      <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px;">
+        <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:16px;">训练事件</p>
+        <div id="pipeline-events" style="max-height:400px; overflow-y:auto; font-size:13px; font-weight:300; color:#666666;">
+          <p id="pipeline-no-events" style="text-align:center; padding:24px 0; color:#999999;">暂无事件记录</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Model Comparison -->
+    <div id="tab-models" class="admin-tab-content" style="max-width:1200px; margin:0 auto; padding:40px 24px 80px; display:none;">
+      <div id="models-empty" style="text-align:center;padding:80px 0;color:#999999;font-weight:300;display:none;">暂无模型数据，请先完成训练</div>
+
+      <div id="models-content" style="display:none;">
+        <!-- Chart -->
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px; margin-bottom:24px;">
+          <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:20px;">模型指标对比</p>
+          <canvas id="chart-model-comparison"></canvas>
+        </div>
+
+        <!-- Best Model Info -->
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px; margin-bottom:24px;">
+          <p style="font-size:13px; font-weight:300; color:#999999; margin-bottom:4px;">最佳模型</p>
+          <p id="best-model-info" style="font-size:20px; font-weight:500; color:#111111;">-</p>
+        </div>
+
+        <!-- Metrics Table -->
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px;">
+          <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:16px;">详细指标</p>
+          <div id="metrics-table-container" style="overflow-x:auto;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Per-Disease Best Model -->
+    <div id="tab-per-disease" class="admin-tab-content" style="max-width:1200px; margin:0 auto; padding:40px 24px 80px; display:none;">
+      <div id="per-disease-empty" style="text-align:center;padding:80px 0;color:#999999;font-weight:300;display:none;">暂无单病评估数据，请先完成训练</div>
+      <div id="per-disease-content" style="display:none;">
+        <!-- Per-Disease Table -->
+        <div style="background:white; border:1px solid #e5e5e5; border-radius:4px; padding:24px;">
+          <p style="font-size:14px; font-weight:500; color:#111111; margin-bottom:16px;">各疾病最佳模型</p>
+          <div id="per-disease-table-container" style="overflow-x:auto;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── State ────────────────────────────────────────────────────────────────
+    const state = {
+      allSymptoms: [],
+      selectedSymptoms: new Set(),
+      filteredSymptoms: [],
+      symptomCategories: [],
+      filteredCategories: [],
+      categoryCollapsed: new Set(),
+      predictionResult: null,
+      pipelinePollTimer: null,
+      ws: null,
+      chartClassDist: null,
+      chartSymptoms: null,
+      chartModelComparison: null,
+      chartPipelineMetrics: null,
+      pipelineModels: null,
+      pipelineBestModel: null,
+      pipelineStageHistory: [],
+      pipelineDataPrep: null,
+      pipelineOptimization: null,
+      pipelineDone: null,
+      pipelineCompleted: false,
+      pipelineReport: null,
+      pipelineConfusion: null,
+      pipelineComparison: null,
+      chartOptTrajectory: null,
+      perDiseaseModels: null,
+    };
+
+    // ── API Helper ───────────────────────────────────────────────────────────
+    async function api(path, options = {}) {
+      const headers = { 'Content-Type': 'application/json' };
+      const key = sessionStorage.getItem('auth_key');
+      if (key) headers['Authorization'] = `Bearer ${key}`;
+      const res = await fetch(path, { ...options, headers });
+      if (res.status === 401) {
+        doLogout();
+        throw new Error('Unauthorized');
+      }
+      return res.json();
+    }
+
+    // ── View Switching ──────────────────────────────────────────────────────
+    function showView(viewName) {
+      document.querySelectorAll('.view').forEach(v => { v.classList.remove('active'); });
+      const el = document.getElementById('view-' + viewName);
+      if (el) el.classList.add('active');
+    }
+
+    // ── Login ────────────────────────────────────────────────────────────────
+    async function doLogin() {
+      const keyInput = document.getElementById('login-key');
+      const key = keyInput.value.trim();
+      const errorEl = document.getElementById('login-error');
+      if (!key) { errorEl.textContent = '请输入密钥'; errorEl.style.display = 'block'; return; }
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ auth_key: key }),
+        });
+        const data = await res.json();
+
+        if (!data.valid) {
+          errorEl.textContent = '密钥无效';
+          errorEl.style.display = 'block';
+          return;
+        }
+
+        // Store key
+        sessionStorage.setItem('auth_key', key);
+
+        // Determine role: try admin endpoint, fallback to user
+        try {
+          const statusRes = await fetch('/api/pipeline/status', {
+            headers: { 'Authorization': `Bearer ${key}` }
+          });
+          if (statusRes.ok) {
+            sessionStorage.setItem('auth_role', 'admin');
+            enterAdmin();
+            return;
+          }
+        } catch (_) {}
+
+        // Check if user endpoint works
+        try {
+          const sympRes = await fetch('/api/symptoms', {
+            headers: { 'Authorization': `Bearer ${key}` }
+          });
+          if (sympRes.ok) {
+            sessionStorage.setItem('auth_role', 'user');
+            enterUser();
+            return;
+          }
+        } catch (_) {}
+
+        // Fallback - try user
+        sessionStorage.setItem('auth_role', 'user');
+        enterUser();
+      } catch (err) {
+        errorEl.textContent = '连接失败，请检查服务是否运行';
+        errorEl.style.display = 'block';
+      }
+    }
+
+    function doLogout() {
+      sessionStorage.removeItem('auth_key');
+      sessionStorage.removeItem('auth_role');
+      if (state.ws) { state.ws.close(); state.ws = null; }
+      if (state.pipelinePollTimer) { clearInterval(state.pipelinePollTimer); state.pipelinePollTimer = null; }
+      state.selectedSymptoms.clear();
+      state.predictionResult = null;
+      document.getElementById('login-key').value = '';
+      document.getElementById('login-error').style.display = 'none';
+      showView('login');
+    }
+
+    // ── Enter User Dashboard ────────────────────────────────────────────────
+    async function enterUser() {
+      showView('user');
+      const role = sessionStorage.getItem('auth_role');
+      document.getElementById('admin-nav-btn').style.display = role === 'admin' ? 'inline-block' : 'none';
+      document.getElementById('user-role-badge').textContent = role === 'admin' ? '管理员' : '用户';
+      await loadSymptoms();
+    }
+
+    // ── Symptoms ─────────────────────────────────────────────────────────────
+    async function loadSymptoms() {
+      try {
+        const data = await api('/api/symptoms');
+        state.symptomCategories = data.categories || [];
+        state.allSymptoms = [];
+        for (const cat of state.symptomCategories) {
+          for (const s of cat.symptoms) {
+            state.allSymptoms.push(s);
+          }
+        }
+        state.filteredCategories = JSON.parse(JSON.stringify(state.symptomCategories));
+        state.categoryCollapsed = new Set(state.symptomCategories.map(c => c.name));
+        renderSymptoms();
+      } catch (err) {
+        console.error('Failed to load symptoms:', err);
+      }
+    }
+
+    function renderSymptoms() {
+      const grid = document.getElementById('symptom-grid');
+      const selected = state.selectedSymptoms;
+      const categories = state.filteredCategories;
+
+      if (categories.length === 0 || categories.every(c => c.symptoms.length === 0)) {
+        grid.innerHTML = '<p style="font-size:13px; font-weight:300; color:#999999; width:100%; text-align:center; padding:16px 0;">无匹配症状</p>';
+        updateSymptomCount();
+        return;
+      }
+
+      let html = '';
+      for (const cat of categories) {
+        if (cat.symptoms.length === 0) continue;
+
+        const isCollapsed = state.categoryCollapsed.has(cat.name);
+        const caret = isCollapsed ? '▶' : '▼';
+        const display = isCollapsed ? 'none' : 'flex';
+
+        html += `<div style="margin-bottom:16px;">
+          <div onclick="toggleCategory('${escapeHtml(cat.name)}')"
+            style="display:flex; align-items:center; gap:8px; padding:8px 0; cursor:pointer; user-select:none; font-size:14px; font-weight:500; color:#111111; border-bottom:1px solid #e5e5e5; margin-bottom:8px;">
+            <span style="font-size:11px; transition:transform 0.15s;">${caret}</span>
+            <span>${escapeHtml(cat.name)}</span>
+            <span style="font-size:12px; font-weight:300; color:#999999;">(${cat.symptoms.length})</span>
+          </div>
+          <div style="display:${display}; flex-wrap:wrap; gap:8px;">`;
+
+        for (const symptom of cat.symptoms) {
+          const isSelected = selected.has(symptom);
+          const cls = isSelected
+            ? 'background:#111111; color:white; border-color:#111111;'
+            : 'background:white; color:#111111; border-color:#e5e5e5; cursor:pointer;';
+          html += `<button class="symptom-tag"
+            style="padding:6px 14px; font-size:13px; font-weight:400; border:1px solid; border-radius:3px; ${cls}"
+            onclick="toggleSymptom('${escapeHtml(symptom)}')"
+            onmouseover="this.style.opacity='0.8'"
+            onmouseout="this.style.opacity='1'">${escapeHtml(symptom)}</button>`;
+        }
+
+        html += `</div></div>`;
+      }
+      grid.innerHTML = html;
+      updateSymptomCount();
+    }
+
+    function toggleCategory(name) {
+      if (state.categoryCollapsed.has(name)) {
+        state.categoryCollapsed.delete(name);
+      } else {
+        state.categoryCollapsed.add(name);
+      }
+      renderSymptoms();
+    }
+
+    function toggleSymptom(symptom) {
+      if (state.selectedSymptoms.has(symptom)) {
+        state.selectedSymptoms.delete(symptom);
+      } else {
+        state.selectedSymptoms.add(symptom);
+      }
+      renderSymptoms();
+      // Hide previous results when symptoms change
+      document.getElementById('result-area').style.display = 'none';
+    }
+
+    function filterSymptoms() {
+      const q = document.getElementById('symptom-search').value.trim().toLowerCase();
+      if (!q) {
+        state.filteredCategories = JSON.parse(JSON.stringify(state.symptomCategories));
+      } else {
+        state.filteredCategories = [];
+        for (const cat of state.symptomCategories) {
+          const matched = cat.symptoms.filter(s => s.toLowerCase().includes(q));
+          if (matched.length > 0) {
+            state.filteredCategories.push({ name: cat.name, symptoms: matched });
+          }
+        }
+      }
+      renderSymptoms();
+    }
+
+    function selectAllSymptoms() {
+      for (const cat of state.filteredCategories) {
+        for (const s of cat.symptoms) {
+          state.selectedSymptoms.add(s);
+        }
+      }
+      renderSymptoms();
+      document.getElementById('result-area').style.display = 'none';
+    }
+
+    function clearSymptoms() {
+      state.selectedSymptoms.clear();
+      renderSymptoms();
+      document.getElementById('result-area').style.display = 'none';
+    }
+
+    function updateSymptomCount() {
+      document.getElementById('symptom-count').textContent = `已选 ${state.selectedSymptoms.size} 个症状`;
+    }
+
+    // ── Prediction ───────────────────────────────────────────────────────────
+    async function doPredict() {
+      if (state.selectedSymptoms.size === 0) {
+        // Flash the result area with a message briefly
+        const area = document.getElementById('result-area');
+        area.style.display = 'block';
+        document.getElementById('result-disease').textContent = '请先选择症状';
+        document.getElementById('result-confidence').textContent = '';
+        document.getElementById('top-n-list').innerHTML = '';
+        return;
+      }
+
+      const btn = document.getElementById('btn-predict');
+      const loading = document.getElementById('predict-loading');
+      btn.style.display = 'none';
+      loading.style.display = 'block';
+
+      try {
+        const symptomsText = Array.from(state.selectedSymptoms).join(', ');
+        const data = await api('/api/predict', {
+          method: 'POST',
+          body: JSON.stringify({ symptoms: symptomsText, top_n: 5 }),
+        });
+
+        // Display results
+        const area = document.getElementById('result-area');
+        area.style.display = 'block';
+
+        document.getElementById('result-disease').textContent = data.predicted || '-';
+        const confPct = ((data.confidence || 0) * 100).toFixed(1);
+        document.getElementById('result-confidence').textContent = `置信度 ${confPct}%`;
+
+        const topN = data.top_n || [];
+        const topNList = document.getElementById('top-n-list');
+        if (topN.length === 0) {
+          topNList.innerHTML = '<p style="font-size:13px; color:#999999;">无预测结果</p>';
+        } else {
+          const maxProb = topN[0]?.probability || 1;
+          let html = '';
+          for (const item of topN) {
+            const pct = (item.probability * 100).toFixed(1);
+            const barWidth = (item.probability / maxProb) * 100;
+            html += `
+              <div style="display:flex; align-items:center; gap:12px;">
+                <span style="flex:0 0 auto; min-width:120px; max-width:360px; font-size:13px; font-weight:400; color:#111111; text-align:right;">${escapeHtml(item.disease)}</span>
+                <div style="flex:1; height:24px; background:#f5f5f5; border-radius:2px; position:relative; overflow:hidden;">
+                  <div class="bar-fill" style="height:100%; width:${barWidth}%; background:#111111; border-radius:2px;"></div>
+                </div>
+                <span style="flex:0 0 50px; font-size:12px; font-weight:300; color:#666666; text-align:right;">${pct}%</span>
+              </div>`;
+          }
+          topNList.innerHTML = html;
+        }
+
+        state.predictionResult = data;
+      } catch (err) {
+        const area = document.getElementById('result-area');
+        area.style.display = 'block';
+        document.getElementById('result-disease').textContent = '预测失败';
+        document.getElementById('result-confidence').textContent = '';
+        document.getElementById('top-n-list').innerHTML = `<p style="font-size:13px; color:#999999;">${err.message || '请求错误'}</p>`;
+      } finally {
+        btn.style.display = 'block';
+        loading.style.display = 'none';
+      }
+    }
+
+    // ── Enter Admin Dashboard ────────────────────────────────────────────────
+    async function enterAdmin() {
+      showView('admin');
+      // Reset tabs
+      switchAdminTab('dataset');
+      await loadDatasetAnalysis();
+      await loadPipelineStatus();
+      startPipelinePolling();
+      connectPipelineWS();
+    }
+
+    // ── Admin Tabs ───────────────────────────────────────────────────────────
+    function switchAdminTab(tabName) {
+      document.querySelectorAll('.admin-tab').forEach(t => {
+        t.style.color = '#666666';
+        t.style.fontWeight = '400';
+        t.style.borderBottomColor = 'transparent';
+      });
+      document.querySelectorAll('.admin-tab-content').forEach(function(c) { c.style.display = 'none'; });
+
+      const tabBtn = document.querySelector(`.admin-tab[data-tab="${tabName}"]`);
+      if (tabBtn) {
+        tabBtn.style.color = '#111111';
+        tabBtn.style.fontWeight = '500';
+        tabBtn.style.borderBottomColor = '#111111';
+      }
+
+      const content = document.getElementById('tab-' + tabName);
+      if (content) content.style.display = 'block';
+
+      if (tabName === 'dataset') loadDatasetAnalysis();
+      if (tabName === 'pipeline') refreshPipelineTab();
+      if (tabName === 'models') renderModelComparison();
+      if (tabName === 'per-disease') renderPerDisease();
+    }
+
+    // ── Dataset Analysis ────────────────────────────────────────────────────
+    async function loadDatasetAnalysis() {
+      try {
+        const data = await api('/api/dataset/analysis');
+        document.getElementById('stat-total-samples').textContent = (data.total_samples || 0).toLocaleString();
+        document.getElementById('stat-num-classes').textContent = (data.num_classes || 0).toLocaleString();
+
+        // Class distribution - top 10
+        const classDist = data.class_distribution || {};
+        const sortedClasses = Object.entries(classDist)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10);
+
+        const classLabels = sortedClasses.map(([name]) => name);
+        const classValues = sortedClasses.map(([, val]) => val);
+
+        renderChart('chart-class-distribution', 'bar', classLabels, classValues, '样本数');
+
+        // Top symptoms - top 10
+        const topSymptoms = (data.top_symptoms || []).slice(0, 10);
+        const symptomLabels = topSymptoms.map(([name]) => name);
+        const symptomValues = topSymptoms.map(([, val]) => val);
+
+        renderChart('chart-symptoms', 'bar', symptomLabels, symptomValues, '出现频次');
+
+      } catch (err) {
+        console.error('Failed to load dataset analysis:', err);
+      }
+    }
+
+    function renderChart(canvasId, type, labels, values, label) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+
+      // Destroy existing chart instance
+      const chartMap = {
+        'chart-class-distribution': 'chartClassDist',
+        'chart-symptoms': 'chartSymptoms',
+        'chart-model-comparison': 'chartModelComparison',
+        'chart-pipeline-metrics': 'chartPipelineMetrics',
+        'chart-opt-trajectory': 'chartOptTrajectory',
+      };
+      const stateKey = chartMap[canvasId];
+      // Reuse existing chart instance — update data instead of destroy+create
+      const existing = stateKey ? state[stateKey] : null;
+      if (existing) {
+        existing.data.labels = labels;
+        const isDatasetsArray = Array.isArray(values) && values.length > 0 &&
+          typeof values[0] === 'object' && 'label' in values[0] && 'data' in values[0];
+        if (isDatasetsArray) {
+          existing.data.datasets = values;
+          existing.options.plugins.legend.display = true;
+        } else {
+          const colors = labels.map((_, i) => {
+            const intensity = Math.max(40, 200 - i * 16);
+            return `rgb(${intensity}, ${intensity}, ${intensity})`;
+          });
+          existing.data.datasets = [{
+            label: label,
+            data: values,
+            backgroundColor: colors,
+            borderColor: colors.map(c => c),
+            borderWidth: 0,
+            borderRadius: 2,
+          }];
+          existing.options.plugins.legend.display = false;
+        }
+        existing.update('none');
+        return;
+      }
+
+      const ctx = canvas.getContext('2d');
+
+      // Detect datasets array format vs single dataset
+      const isDatasetsArray = Array.isArray(values) && values.length > 0 &&
+        typeof values[0] === 'object' && 'label' in values[0] && 'data' in values[0];
+
+      let datasets;
+      let showLegend;
+
+      if (isDatasetsArray) {
+        datasets = values;
+        showLegend = true;
+      } else {
+        const colors = labels.map((_, i) => {
+          const intensity = Math.max(40, 200 - i * 16);
+          return `rgb(${intensity}, ${intensity}, ${intensity})`;
+        });
+        datasets = [{
+          label: label,
+          data: values,
+          backgroundColor: colors,
+          borderColor: colors.map(c => c),
+          borderWidth: 0,
+          borderRadius: 2,
+        }];
+        showLegend = false;
+      }
+
+      const chart = new Chart(ctx, {
+        type: type,
+        data: {
+          labels: labels,
+          datasets: datasets,
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          plugins: {
+            legend: {
+              display: showLegend,
+              position: 'bottom',
+              labels: {
+                font: { size: 11, family: '-apple-system, BlinkMacSystemFont, sans-serif' },
+                color: '#666666',
+                padding: 16,
+                usePointStyle: true,
+                pointStyle: 'rectRounded',
+              }
+            },
+            tooltip: {
+              backgroundColor: '#111111',
+              titleColor: '#ffffff',
+              bodyColor: '#cccccc',
+              cornerRadius: 3,
+              padding: 10,
+            }
+          },
+          scales: {
+            x: {
+              ticks: {
+                font: { size: 11, family: '-apple-system, BlinkMacSystemFont, sans-serif' },
+                color: '#666666',
+                maxRotation: 45,
+              },
+              grid: { display: false }
+            },
+            y: {
+              beginAtZero: true,
+              ticks: {
+                font: { size: 11, family: '-apple-system, BlinkMacSystemFont, sans-serif' },
+                color: '#666666',
+              },
+              grid: { color: '#f0f0f0' }
+            }
+          }
+        }
+      });
+
+      if (stateKey) state[stateKey] = chart;
+    }
+
+    // ── Model Comparison ─────────────────────────────────────────────────────
+    function renderModelComparison() {
+      const models = state.pipelineModels || state.pipelineComparison;
+      const emptyEl = document.getElementById('models-empty');
+      const contentEl = document.getElementById('models-content');
+
+      if (!models || Object.keys(models).length === 0) {
+        emptyEl.style.display = 'block';
+        contentEl.style.display = 'none';
+        return;
+      }
+
+      emptyEl.style.display = 'none';
+      contentEl.style.display = 'block';
+
+      const modelNames = Object.keys(models);
+      const allMetrics = ['accuracy', 'macro_f1', 'weighted_f1', 'weighted_accuracy', 'weighted_recall', 'top3_accuracy', 'top5_accuracy'];
+      const metricLabels = {
+        accuracy: '准确率', macro_f1: 'Macro F1', weighted_f1: 'Weighted F1',
+        weighted_accuracy: '加权准确率', weighted_recall: '加权召回率',
+        top3_accuracy: 'Top-3 准确率', top5_accuracy: 'Top-5 准确率',
+      };
+
+      // Radar chart — each model is a dataset
+      const datasets = modelNames.map((name, i) => {
+        const intensity = Math.max(30, 220 - i * 40);
+        const m = models[name];
+        return {
+          label: name,
+          data: allMetrics.map(key => m[key] !== undefined ? m[key] * 100 : 0),
+          borderColor: `rgb(${intensity}, ${intensity}, ${intensity})`,
+          backgroundColor: `rgba(${intensity}, ${intensity}, ${intensity}, 0.1)`,
+          borderWidth: 2,
+          pointRadius: 3,
+          pointBackgroundColor: `rgb(${intensity}, ${intensity}, ${intensity})`,
+        };
+      });
+
+      renderChart('chart-model-comparison', 'radar',
+        allMetrics.map(k => metricLabels[k] || k),
+        datasets);
+
+      // Show best model info
+      document.getElementById('best-model-info').textContent = state.pipelineBestModel || '-';
+
+      // Full metrics table — show ALL 7 metrics for ALL models
+      const tableContainer = document.getElementById('metrics-table-container');
+      let tableHtml = `<table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <thead><tr><th style="text-align:left; padding:10px 14px; border-bottom:1px solid #e5e5e5; font-weight:500; color:#111111;">模型</th>`;
+      for (const key of allMetrics) {
+        tableHtml += `<th style="text-align:right; padding:10px 14px; border-bottom:1px solid #e5e5e5; font-weight:500; color:#111111;">${metricLabels[key] || key}</th>`;
+      }
+      tableHtml += `</tr></thead><tbody>`;
+      for (const name of modelNames) {
+        const isBest = name === state.pipelineBestModel;
+        tableHtml += `<tr style="${isBest ? 'background:#f8f8f8;' : ''}">
+          <td style="text-align:left; padding:10px 14px; border-bottom:1px solid #f0f0f0; font-weight:${isBest ? '600' : '400'}; color:#111111;">${isBest ? '★ ' : ''}${escapeHtml(name)}</td>`;
+        for (const key of allMetrics) {
+          const val = models[name][key];
+          tableHtml += `<td style="text-align:right; padding:10px 14px; border-bottom:1px solid #f0f0f0; font-weight:300; color:#666666;">${val !== undefined ? (val * 100).toFixed(1) + '%' : '-'}</td>`;
+        }
+        tableHtml += `</tr>`;
+      }
+      tableHtml += `</tbody></table>`;
+      tableContainer.innerHTML = tableHtml;
+    }
+
+    function refreshPipelineTab() {
+      // ── Data prep stats ────────────────────────────────────────────
+      const dataStats = document.getElementById('pipeline-data-stats');
+      if (state.pipelineDataPrep || state.pipelineOptimization) {
+        dataStats.style.display = 'block';
+        const prep = state.pipelineDataPrep || {};
+        const opt = state.pipelineOptimization || {};
+        document.getElementById('pd-train').textContent = (opt.train_samples || '-').toLocaleString();
+        document.getElementById('pd-test').textContent = (opt.test_samples || '-').toLocaleString();
+        document.getElementById('pd-classes').textContent = (prep.num_classes || '-').toLocaleString();
+        document.getElementById('pd-features').textContent = (opt.features || '-').toLocaleString();
+      } else {
+        dataStats.style.display = 'none';
+      }
+
+      // ── Split optimization result ───────────────────────────────────
+      const optCard = document.getElementById('pipeline-optimization-card');
+      if (state.pipelineOptimization) {
+        optCard.style.display = 'block';
+        const opt = state.pipelineOptimization;
+        document.getElementById('opt-test-size').textContent = opt.optimal_test_size || '-';
+        if (opt.candidates && opt.candidates.length > 0) {
+          const sizes = opt.candidates.map(c => c.test_size).join(' → ');
+          document.getElementById('opt-trajectory').textContent = sizes;
+        }
+      } else {
+        optCard.style.display = 'none';
+      }
+
+      // ── Optimization trajectory chart ──────────────────────────────
+      const optChartCard = document.getElementById('pipeline-opt-chart-card');
+      if (state.pipelineOptimization && state.pipelineOptimization.candidates && state.pipelineOptimization.candidates.length > 0) {
+        optChartCard.style.display = 'block';
+        const candidates = state.pipelineOptimization.candidates;
+        const sizes = candidates.map(c => c.test_size);
+        const bestF1 = candidates.map(c => c.best_macro_f1);
+        renderChart('chart-opt-trajectory', 'line', sizes, [{
+          label: '最佳 Macro F1',
+          data: bestF1,
+          borderColor: '#111111',
+          backgroundColor: 'rgba(0,0,0,0.05)',
+          borderWidth: 2,
+          pointRadius: 4,
+          pointBackgroundColor: '#111111',
+          fill: true,
+          tension: 0.1,
+        }]);
+      } else {
+        optChartCard.style.display = 'none';
+      }
+
+      // ── Best model info ─────────────────────────────────────────────
+      const bestModelCard = document.getElementById('pipeline-best-model-card');
+      const bestModelLabel = document.getElementById('pipeline-best-model-label');
+      if (state.pipelineBestModel) {
+        bestModelCard.style.display = 'block';
+        bestModelLabel.textContent = state.pipelineBestModel;
+
+        // Show metrics for best model
+        const metricsContainer = document.getElementById('pipeline-best-metrics');
+        const metricsLabels = {
+          accuracy: '准确率', macro_f1: 'Macro F1', weighted_f1: 'Weighted F1',
+          weighted_recall: '加权召回率', top3_accuracy: 'Top-3 准确率', top5_accuracy: 'Top-5 准确率',
+        };
+        const allMetrics = state.pipelineModels && state.pipelineModels[state.pipelineBestModel]
+          ? state.pipelineModels[state.pipelineBestModel] : {};
+        let metricHtml = '';
+        for (const [key, label] of Object.entries(metricsLabels)) {
+          if (allMetrics[key] !== undefined) {
+            metricHtml += `<div><p style="font-size:11px;font-weight:300;color:#999999;">${label}</p><p style="font-size:16px;font-weight:600;color:#111111;">${(allMetrics[key] * 100).toFixed(1)}%</p></div>`;
+          }
+        }
+        if (state.pipelineDone && state.pipelineDone.metrics) {
+          for (const [key, label] of Object.entries(metricsLabels)) {
+            if (state.pipelineDone.metrics[key] !== undefined && !allMetrics[key]) {
+              metricHtml += `<div><p style="font-size:11px;font-weight:300;color:#999999;">${label}</p><p style="font-size:16px;font-weight:600;color:#111111;">${(state.pipelineDone.metrics[key] * 100).toFixed(1)}%</p></div>`;
+            }
+          }
+        }
+        metricsContainer.innerHTML = metricHtml;
+      } else {
+        bestModelCard.style.display = 'none';
+      }
+
+      // ── Metrics chart ──────────────────────────────────────────────
+      const chartCard = document.getElementById('pipeline-chart-card');
+      if (state.pipelineModels && Object.keys(state.pipelineModels).length > 0) {
+        chartCard.style.display = 'block';
+        const modelNames = Object.keys(state.pipelineModels);
+        const metricsToShow = ['accuracy', 'macro_f1', 'weighted_f1'];
+        const metricLabels = { accuracy: '准确率', macro_f1: 'Macro F1', weighted_f1: 'Weighted F1' };
+        const datasets = metricsToShow.map((metric, i) => {
+          const intensity = 200 - i * 60;
+          return {
+            label: metricLabels[metric] || metric,
+            data: modelNames.map(name => state.pipelineModels[name][metric] || 0),
+            backgroundColor: `rgb(${intensity}, ${intensity}, ${intensity})`,
+            borderColor: `rgb(${intensity}, ${intensity}, ${intensity})`,
+            borderRadius: 2,
+          };
+        });
+        renderChart('chart-pipeline-metrics', 'bar', modelNames, datasets);
+      } else {
+        chartCard.style.display = 'none';
+      }
+
+      // ── Classification report summary ──────────────────────────────
+      const reportCard = document.getElementById('pipeline-report-card');
+      if (state.pipelineReport) {
+        reportCard.style.display = 'block';
+        const report = state.pipelineReport;
+        const accuracyMatch = report.match(/accuracy\s+([\d.]+)/);
+        const macroAvg = report.match(/macro avg\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
+        const weightedAvg = report.match(/weighted avg\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
+        const acc = accuracyMatch ? (parseFloat(accuracyMatch[1]) * 100).toFixed(1) + '%' : '-';
+        const macroPrecision = macroAvg ? (parseFloat(macroAvg[1]) * 100).toFixed(1) + '%' : '-';
+        const macroRecall = macroAvg ? (parseFloat(macroAvg[2]) * 100).toFixed(1) + '%' : '-';
+        const macroF1 = macroAvg ? (parseFloat(macroAvg[3]) * 100).toFixed(1) + '%' : '-';
+        const weightedPrecision = weightedAvg ? (parseFloat(weightedAvg[1]) * 100).toFixed(1) + '%' : '-';
+        const weightedRecall = weightedAvg ? (parseFloat(weightedAvg[2]) * 100).toFixed(1) + '%' : '-';
+        const weightedF1 = weightedAvg ? (parseFloat(weightedAvg[3]) * 100).toFixed(1) + '%' : '-';
+        document.getElementById('report-accuracy').textContent = acc;
+        document.getElementById('report-macro-precision').textContent = macroPrecision;
+        document.getElementById('report-macro-recall').textContent = macroRecall;
+        document.getElementById('report-macro-f1').textContent = macroF1;
+        document.getElementById('report-weighted-precision').textContent = weightedPrecision;
+        document.getElementById('report-weighted-recall').textContent = weightedRecall;
+        document.getElementById('report-weighted-f1').textContent = weightedF1;
+      } else {
+        reportCard.style.display = 'none';
+      }
+
+      // ── Stage timeline ─────────────────────────────────────────────
+      const timelineCard = document.getElementById('pipeline-timeline-card');
+      const timelineEl = document.getElementById('pipeline-timeline');
+      if (state.pipelineStageHistory.length > 0) {
+        timelineCard.style.display = 'block';
+        let html = '';
+        for (const entry of state.pipelineStageHistory) {
+          const time = new Date(entry.timestamp).toLocaleTimeString('zh-CN', { hour12: false });
+          const detailStr = entry.details && Object.keys(entry.details).length > 0
+            ? ' — ' + Object.entries(entry.details).slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(', ')
+            : '';
+          html += `<div style="display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid #f0f0f0;">
+            <span style="flex:0 0 80px; font-size:12px; color:#999999;">${time}</span>
+            <span style="width:8px; height:8px; border-radius:50%; background:#111111; flex-shrink:0;"></span>
+            <span style="font-weight:400; color:#111111;">${escapeHtml(entry.stage_name)}</span>
+            <span style="font-size:12px; font-weight:300; color:#999999; margin-left:8px;">${escapeHtml(detailStr)}</span>
+          </div>`;
+        }
+        timelineEl.innerHTML = html;
+      } else {
+        timelineCard.style.display = 'none';
+      }
+    }
+
+    // ── Pipeline Status & Control ───────────────────────────────────────────
+    async function loadPipelineStatus() {
+      try {
+        const data = await api('/api/pipeline/status');
+        const status = data.status || 'idle';
+        document.getElementById('stat-pipeline-status').textContent = statusLabel(status);
+        document.getElementById('pipeline-status-label').textContent = statusLabel(status);
+
+        const btn = document.getElementById('btn-retrain');
+        btn.disabled = (status === 'running');
+        btn.style.opacity = (status === 'running') ? '0.5' : '1';
+        btn.style.cursor = (status === 'running') ? 'not-allowed' : 'pointer';
+      } catch (err) {
+        console.error('Failed to load pipeline status:', err);
+      }
+    }
+
+    function statusLabel(s) {
+      const labels = {
+        'idle': '空闲',
+        'running': '运行中',
+        'done': '已完成',
+        'error': '错误',
+      };
+      return labels[s] || s;
+    }
+
+    async function refreshPipelineInfo() {
+      restartPipelineWS();
+      await loadDatasetAnalysis();
+      await loadPipelineStatus();
+    }
+
+    function restartPipelineWS() {
+      state.pipelineCompleted = false;
+      state.pipelineDone = null;
+      if (state.ws) {
+        state.ws.onclose = null;
+        state.ws.close();
+        state.ws = null;
+      }
+      if (state.pipelinePollTimer) {
+        clearInterval(state.pipelinePollTimer);
+        state.pipelinePollTimer = null;
+      }
+      startPipelinePolling();
+      connectPipelineWS();
+    }
+
+    async function startPipeline() {
+      const btn = document.getElementById('btn-retrain');
+      if (btn.disabled) return;
+      if (!confirm('确认重新训练？现有模型将被覆盖。')) return;
+
+      try {
+        await api('/api/pipeline/start', { method: 'POST' });
+        addPipelineEvent('info', '训练管道已启动');
+        restartPipelineWS();
+        await loadPipelineStatus();
+      } catch (err) {
+        addPipelineEvent('error', '启动失败：' + (err.message || '未知错误'));
+      }
+    }
+
+    function addPipelineEvent(type, message) {
+      const container = document.getElementById('pipeline-events');
+      const noEvents = document.getElementById('pipeline-no-events');
+      if (noEvents) noEvents.style.display = 'none';
+
+      const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      const color = type === 'error' ? '#cc3333' : (type === 'info' ? '#111111' : '#666666');
+      const entry = document.createElement('p');
+      entry.style.cssText = `padding:8px 0; font-size:13px; font-weight:300; color:${color}; border-bottom:1px solid #f0f0f0;`;
+      entry.textContent = `[${time}] ${message}`;
+      container.appendChild(entry);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function startPipelinePolling() {
+      if (state.pipelinePollTimer) clearInterval(state.pipelinePollTimer);
+      state.pipelinePollTimer = setInterval(async () => {
+        try {
+          const data = await api('/api/pipeline/status');
+          const prevStatus = document.getElementById('pipeline-status-label').textContent;
+          const newStatus = statusLabel(data.status || 'idle');
+          document.getElementById('stat-pipeline-status').textContent = newStatus;
+          document.getElementById('pipeline-status-label').textContent = newStatus;
+
+          const btn = document.getElementById('btn-retrain');
+          const isRunning = data.status === 'running';
+          btn.disabled = isRunning;
+          btn.style.opacity = isRunning ? '0.5' : '1';
+          btn.style.cursor = isRunning ? 'not-allowed' : 'pointer';
+
+          // Log status changes (except idle)
+          if (newStatus !== prevStatus && newStatus !== '空闲') {
+            addPipelineEvent('status', `管道状态变更：${newStatus}`);
+          }
+
+        } catch (_) {}
+      }, 3000);
+    }
+
+    // ── WebSocket Pipeline Events ───────────────────────────────────────────
+    function connectPipelineWS() {
+      const key = sessionStorage.getItem('auth_key');
+      if (!key) return;
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws/pipeline?token=${encodeURIComponent(key)}`;
+
+      try {
+        state.ws = new WebSocket(wsUrl);
+        state.ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg.type === 'stage') {
+              const stageName = msg.stage_name || msg.stage || '-';
+              addPipelineEvent('info', `阶段：${stageName}`);
+
+              // Store structured data
+              const details = msg.data ? msg.data.details || {} : {};
+              state.pipelineStageHistory.push({
+                stage_name: stageName,
+                timestamp: new Date().toISOString(),
+                details: details,
+              });
+
+              // Stage 1: data prep stats
+              if (stageName === '数据准备' && details.total_samples) {
+                state.pipelineDataPrep = details;
+              }
+
+              // Stage 2: split optimization result
+              if (stageName === '划分优化') {
+                state.pipelineOptimization = {
+                  optimal_test_size: details.optimal_test_size,
+                  candidates: details.candidates,
+                  train_samples: details.train_samples,
+                  test_samples: details.test_samples,
+                  features: details.features,
+                };
+              }
+
+              // Store model metrics from 模型训练 stage
+              if (stageName === '模型训练' && msg.data && msg.data.model_metrics) {
+                state.pipelineModels = msg.data.model_metrics;
+              }
+
+              // Store per-disease best models from 单病评估 stage
+              if (stageName === '单病评估' && msg.data && msg.data.details && msg.data.details.per_disease_best_models) {
+                state.perDiseaseModels = msg.data.details.per_disease_best_models;
+              }
+
+              // Store classification report + confusion matrix from 验证 stage
+              if (stageName === '验证' && msg.data) {
+                if (msg.data.classification_report) state.pipelineReport = msg.data.classification_report;
+                if (msg.data.confusion_matrix) state.pipelineConfusion = msg.data.confusion_matrix;
+              }
+
+              // Store full comparison from 对比 stage details
+              if (stageName === '对比' && msg.data && msg.data.details && msg.data.details.comparison) {
+                state.pipelineComparison = msg.data.details.comparison;
+              }
+
+              // Store best model from 对比 stage
+              if (stageName === '对比' && msg.data && msg.data.best_model) {
+                state.pipelineBestModel = msg.data.best_model;
+              }
+
+            } else if (msg.type === 'progress') {
+              addPipelineEvent('info', `进度：${msg.stage || '-'}${msg.model ? ' [' + msg.model + ']' : ''} — ${msg.status || ''}`);
+            } else if (msg.type === 'error') {
+              addPipelineEvent('error', `错误${msg.stage ? ' [' + msg.stage + ']' : ''}: ${msg.message || ''}`);
+            } else if (msg.type === 'DONE' || msg.type === 'done') {
+              // Deduplicate: skip if already processed a terminal event
+              if (state.pipelineDone) return;
+              state.pipelineDone = msg;
+              state.pipelineCompleted = true;
+              if (msg.best_model) state.pipelineBestModel = msg.best_model;
+              addPipelineEvent('info', `训练完成，最佳模型：${msg.best_model || '-'}`);
+              // Stop polling after completion
+              if (state.pipelinePollTimer) {
+                clearInterval(state.pipelinePollTimer);
+                state.pipelinePollTimer = null;
+              }
+            } else {
+              addPipelineEvent('info', JSON.stringify(msg));
+            }
+          } catch (_) {}
+        };
+        state.ws.onclose = () => {
+          // Don't reconnect if pipeline completed
+          if (state.pipelineCompleted) return;
+          // Reconnect after 5s
+          setTimeout(() => { if (sessionStorage.getItem('auth_key')) connectPipelineWS(); }, 5000);
+        };
+        state.ws.onerror = () => {
+          // Will trigger onclose for reconnect
+        };
+      } catch (_) {}
+    }
+
+    // ── Per-Disease Best Model ──────────────────────────────────────────────
+    function renderPerDisease() {
+      const models = state.perDiseaseModels;
+      const emptyEl = document.getElementById('per-disease-empty');
+      const contentEl = document.getElementById('per-disease-content');
+
+      if (!models || models.length === 0) {
+        emptyEl.style.display = 'block';
+        contentEl.style.display = 'none';
+        return;
+      }
+
+      emptyEl.style.display = 'none';
+      contentEl.style.display = 'block';
+
+      const tableContainer = document.getElementById('per-disease-table-container');
+      let html = `<table style="width:100%; border-collapse:collapse; font-size:13px;">
+        <thead><tr>
+          <th style="text-align:left; padding:10px 14px; border-bottom:1px solid #e5e5e5; font-weight:500; color:#111111;">疾病</th>
+          <th style="text-align:center; padding:10px 14px; border-bottom:1px solid #e5e5e5; font-weight:500; color:#111111;">最佳模型</th>
+          <th style="text-align:right; padding:10px 14px; border-bottom:1px solid #e5e5e5; font-weight:500; color:#111111;">F1 分数</th>
+          <th style="text-align:right; padding:10px 14px; border-bottom:1px solid #e5e5e5; font-weight:500; color:#111111;">精确率</th>
+          <th style="text-align:right; padding:10px 14px; border-bottom:1px solid #e5e5e5; font-weight:500; color:#111111;">召回率</th>
+        </tr></thead><tbody>`;
+
+      for (const record of models) {
+        html += `<tr>
+          <td style="text-align:left; padding:10px 14px; border-bottom:1px solid #f0f0f0; font-weight:400; color:#111111;">${escapeHtml(record.disease_name)}</td>
+          <td style="text-align:center; padding:10px 14px; border-bottom:1px solid #f0f0f0; font-weight:400; color:#666666;">${escapeHtml(record.best_model)}</td>
+          <td style="text-align:right; padding:10px 14px; border-bottom:1px solid #f0f0f0; font-weight:400; color:#111111;">${((record.f1_score ?? 0) * 100).toFixed(1)}%</td>
+          <td style="text-align:right; padding:10px 14px; border-bottom:1px solid #f0f0f0; font-weight:300; color:#666666;">${((record.precision ?? 0) * 100).toFixed(1)}%</td>
+          <td style="text-align:right; padding:10px 14px; border-bottom:1px solid #f0f0f0; font-weight:300; color:#666666;">${((record.recall ?? 0) * 100).toFixed(1)}%</td>
+        </tr>`;
+      }
+      html += `</tbody></table>`;
+      tableContainer.innerHTML = html;
+    }
+
+    // ── Utility ──────────────────────────────────────────────────────────────
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ── Init ─────────────────────────────────────────────────────────────────
+    document.addEventListener('DOMContentLoaded', function() {
+      const key = sessionStorage.getItem('auth_key');
+      const role = sessionStorage.getItem('auth_role');
+
+      if (key && role === 'admin') {
+        enterAdmin(); // Already calls connectPipelineWS() + startPipelinePolling()
+      } else if (key && role === 'user') {
+        enterUser();
+      } else {
+        showView('login');
+      }
+    });
+  </script>
+
+</body>
+</html>

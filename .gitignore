@@ -1,0 +1,7 @@
+.worktrees
+.worktrees/
+__pycache__/
+*.pyc
+artifacts/*
+dataset/*.parquet
+!*.gitkeep
